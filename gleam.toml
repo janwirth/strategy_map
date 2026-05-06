@@ -1,0 +1,14 @@
+name = "strategy_grid"
+version = "1.0.0"
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+hot_skeleton = { path = "../hot_skeleton" }
+lustre = ">= 5.6.0 and < 6.0.0"
+
+[dev-dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
+
+[tools.tailwind]
+version = "4.2.4"
+args = ["-i=./src/tw-entry.css", "-o=./.hot_skeleton/tailwind.css"]
