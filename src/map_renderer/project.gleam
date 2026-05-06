@@ -3,9 +3,11 @@ import gleam/float
 import gleam/int
 import gleam/list
 import map_renderer/types.{
-  type Cell, type Features, type Layer, type Line, type ProjectedMap, type Ring,
-  type Selectable, type SquarePaint, Cell, Circle, GuidePaint, Line, LinePaint,
-  ProjectedMap, Ring, RingPaint, SelectablePaint, Square, SquarePaint, Triangle,
+  type AttackCellInfo, type AttackLine, type Cell, type Features, type Layer,
+  type Line, type ProjectedMap, type Ring, type Selectable, type SquarePaint,
+  AttackCellInfo, AttackLine, AttackPaint, Cell, Circle, Cross, GuidePaint, Line,
+  LinePaint, ProjectedMap, Ring, RingPaint, SelectablePaint, Square, SquarePaint,
+  Triangle,
 }
 
 pub fn project(features: Features, width: Int, height: Int) -> ProjectedMap {
@@ -21,6 +23,22 @@ pub fn project(features: Features, width: Int, height: Int) -> ProjectedMap {
     list.flat_map(features.guides, fn(line) {
       guide_line_to_squares(line, width, height)
     })
+  let attack_pairs =
+    list.flat_map(features.attack_lines, fn(line) {
+      attack_line_to_pairs(line, width, height)
+    })
+  let attack_squares =
+    list.map(attack_pairs, fn(pair) {
+      let #(sq, _) = pair
+      sq
+    })
+  let attacks_dict =
+    list.fold(attack_pairs, dict.new(), fn(d, pair) {
+      let #(paint_sq, info) = pair
+      case paint_sq {
+        SquarePaint(x, y, ..) -> dict.insert(d, cell_key(x, y), info)
+      }
+    })
   let #(sel_squares, hit_list, label_dict) =
     selectables_to_squares_hits_labels(features.selectables, width, height)
   let paint_dict =
@@ -29,11 +47,19 @@ pub fn project(features: Features, width: Int, height: Int) -> ProjectedMap {
         line_squares,
         ring_squares,
         guide_squares,
+        attack_squares,
         sel_squares,
       ]),
     )
   let hits_dict = hits_list_to_dict(hit_list)
-  ProjectedMap(width:, height:, paint: paint_dict, hits: hits_dict, labels: label_dict)
+  ProjectedMap(
+    width:,
+    height:,
+    paint: paint_dict,
+    hits: hits_dict,
+    labels: label_dict,
+    attacks: attacks_dict,
+  )
 }
 
 fn layer_rank(layer: Layer) -> Int {
@@ -41,14 +67,50 @@ fn layer_rank(layer: Layer) -> Int {
     LinePaint -> 0
     RingPaint -> 1
     GuidePaint -> 2
-    SelectablePaint -> 3
+    AttackPaint -> 3
+    SelectablePaint -> 4
   }
 }
 
-fn squares_to_paint_dict(squares: List(SquarePaint)) -> dict.Dict(String, #(
-  String,
-  Float,
-)) {
+fn attack_line_to_pairs(
+  line: AttackLine,
+  width: Int,
+  height: Int,
+) -> List(#(SquarePaint, AttackCellInfo)) {
+  let AttackLine(
+    start:,
+    end:,
+    color:,
+    base_opacity:,
+    pulse_count:,
+    duration_ms:,
+  ) = line
+  let cells = bresenham_cells(start.x, start.y, end.x, end.y, width, height)
+  let path_cells = list.length(cells)
+  case path_cells {
+    0 -> []
+    _ -> {
+      let pulses_clamped = int.clamp(pulse_count, min: 1, max: 4)
+      list.index_map(cells, fn(cell, ix) {
+        let sq = SquarePaint(cell.x, cell.y, color, base_opacity, AttackPaint)
+        let info =
+          AttackCellInfo(
+            color:,
+            base_opacity:,
+            index: ix,
+            path_len: path_cells,
+            pulse_count: pulses_clamped,
+            duration_ms: int.max(400, duration_ms),
+          )
+        #(sq, info)
+      })
+    }
+  }
+}
+
+fn squares_to_paint_dict(
+  squares: List(SquarePaint),
+) -> dict.Dict(String, #(String, Float)) {
   let sorted =
     list.sort(squares, fn(a, b) {
       int.compare(layer_rank(a.layer), layer_rank(b.layer))
@@ -67,9 +129,12 @@ fn radius_search_extent(radius: Float) -> Int {
 }
 
 /// Cell centers vs disk centered at `(center.x+0.5, center.y+0.5)`; `d <= radius`.
-pub fn disk_cells(center: Cell, radius: Float, width: Int, height: Int) -> List(
-  Cell,
-) {
+pub fn disk_cells(
+  center: Cell,
+  radius: Float,
+  width: Int,
+  height: Int,
+) -> List(Cell) {
   let cx = center.x
   let cy = center.y
   let re = radius_search_extent(radius)
@@ -223,6 +288,19 @@ fn triangle_cells(center: Cell, width: Int, height: Int) -> List(Cell) {
   list.filter(candidates, fn(c) { in_bounds(c.x, c.y, width, height) })
 }
 
+fn cross_cells(center: Cell, width: Int, height: Int) -> List(Cell) {
+  let px = center.x
+  let py = center.y
+  let candidates = [
+    Cell(px, py),
+    Cell(px - 1, py),
+    Cell(px + 1, py),
+    Cell(px, py - 1),
+    Cell(px, py + 1),
+  ]
+  list.filter(candidates, fn(c) { in_bounds(c.x, c.y, width, height) })
+}
+
 fn selectable_cells(s: Selectable, width: Int, height: Int) -> List(Cell) {
   let p = s.position
   case s.style {
@@ -233,6 +311,7 @@ fn selectable_cells(s: Selectable, width: Int, height: Int) -> List(Cell) {
       }
     Circle -> disk_cells(p, 0.5, width, height)
     Triangle -> triangle_cells(p, width, height)
+    Cross -> cross_cells(p, width, height)
   }
 }
 
@@ -262,17 +341,11 @@ fn selectables_to_squares_hits_labels(
         }
       False -> labels
     }
-    #(
-      list.append(sqs, new_sq),
-      list.append(hlist, new_hits),
-      labels2,
-    )
+    #(list.append(sqs, new_sq), list.append(hlist, new_hits), labels2)
   })
 }
 
-fn hits_list_to_dict(
-  hits: List(#(Cell, String)),
-) -> dict.Dict(String, String) {
+fn hits_list_to_dict(hits: List(#(Cell, String))) -> dict.Dict(String, String) {
   list.fold(hits, dict.new(), fn(d, pair) {
     let #(c, id) = pair
     dict.insert(d, cell_key(c.x, c.y), id)

@@ -14,8 +14,7 @@ fn sort_cells(cells: List(Cell)) -> List(Cell) {
 }
 
 pub fn disk_r1_center_2_2_5x5_test() {
-  let got =
-    sort_cells(disk_cells(Cell(2, 2), 1.0, 5, 5))
+  let got = sort_cells(disk_cells(Cell(2, 2), 1.0, 5, 5))
   let want =
     sort_cells([
       Cell(1, 2),
@@ -40,8 +39,7 @@ pub fn annulus_non_empty_not_disk_test() {
 }
 
 pub fn disk_clamps_to_map_bounds_test() {
-  let got =
-    sort_cells(disk_cells(Cell(0, 0), 50.0, 3, 3))
+  let got = sort_cells(disk_cells(Cell(0, 0), 50.0, 3, 3))
   let want =
     sort_cells([
       Cell(0, 0),

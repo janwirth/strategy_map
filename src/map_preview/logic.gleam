@@ -1,15 +1,15 @@
-import map_preview/examples.{
-  type Example, LinesFan, all_examples, example_features, example_label,
-  features_sections,
-}
-import map_renderer/project as grid_project
-import map_renderer/types.{FeatureClicked, type Features, type MapMessage}
-import map_renderer/view as grid_view
 import gleam/list
 import lustre/attribute
 import lustre/element.{type Element, fragment, map}
 import lustre/element/html
 import lustre/event
+import map_preview/examples.{
+  type Example, LinesFan, all_examples, example_features, example_label,
+  features_sections,
+}
+import map_renderer/project as grid_project
+import map_renderer/types.{type Features, type MapMessage, FeatureClicked}
+import map_renderer/view as grid_view
 
 pub type Model {
   Model(example: Example, last_click: String)
@@ -49,9 +49,7 @@ pub fn view(model: Model) -> Element(Message) {
     [
       html.div(
         [
-          attribute.class(
-            "text-sm font-medium tracking-tight text-neutral-50",
-          ),
+          attribute.class("text-sm font-medium tracking-tight text-neutral-50"),
         ],
         [html.text("strategy_grid · map_renderer preview")],
       ),
@@ -61,41 +59,35 @@ pub fn view(model: Model) -> Element(Message) {
         ),
       ]),
       html.div([attribute.class("mt-2 flex flex-wrap gap-3 items-start")], [
-        html.div(
-          [attribute.class("flex flex-col gap-1 min-w-[9rem]")],
-          [
-            html.div([attribute.class("text-neutral-500")], [html.text("last:")]),
-            html.div([], [html.text(model.last_click)]),
-            html.div([attribute.class("mt-2 text-neutral-500")], [
-              html.text("examples"),
-            ]),
-            fragment(
-              list.map(all_examples(), fn(ex) {
-                let lbl = example_label(ex)
-                let mark = case ex == model.example {
-                  True -> "·"
-                  False -> ""
-                }
-                html.button(
-                  [
-                    event.on_click(UserPickedExample(ex)),
-                    attribute.class(
-                      "block w-full text-left px-1 py-0.5 text-neutral-200 hover:opacity-70",
-                    ),
-                  ],
-                  [html.text(lbl <> mark)],
-                )
-              }),
-            ),
-          ],
-        ),
-        html.div(
-          [attribute.class("flex flex-col gap-2 min-w-0")],
-          [
-            map(grid_view.map_view(proj), FromMap),
-            feature_data_panel(features),
-          ],
-        ),
+        html.div([attribute.class("flex flex-col gap-1 min-w-[9rem]")], [
+          html.div([attribute.class("text-neutral-500")], [html.text("last:")]),
+          html.div([], [html.text(model.last_click)]),
+          html.div([attribute.class("mt-2 text-neutral-500")], [
+            html.text("examples"),
+          ]),
+          fragment(
+            list.map(all_examples(), fn(ex) {
+              let lbl = example_label(ex)
+              let mark = case ex == model.example {
+                True -> "·"
+                False -> ""
+              }
+              html.button(
+                [
+                  event.on_click(UserPickedExample(ex)),
+                  attribute.class(
+                    "block w-full text-left px-1 py-0.5 text-neutral-200 hover:opacity-70",
+                  ),
+                ],
+                [html.text(lbl <> mark)],
+              )
+            }),
+          ),
+        ]),
+        html.div([attribute.class("flex flex-col gap-2 min-w-0")], [
+          map(grid_view.map_view(proj), FromMap),
+          feature_data_panel(features),
+        ]),
       ]),
     ],
   )
@@ -103,27 +95,24 @@ pub fn view(model: Model) -> Element(Message) {
 
 fn feature_data_panel(features: Features) -> Element(Message) {
   let sections = features_sections(features)
-  html.div(
-    [attribute.class("flex flex-col gap-2 min-w-0 mt-2")],
-    [
-      html.div([attribute.class("text-neutral-500")], [
-        html.text("projection input (this example)"),
-      ]),
-      fragment(
-        list.map(sections, fn(pair) {
-          let #(title, rows) = pair
-          html.div([attribute.class("flex flex-col gap-0.5")], [
-            html.div([attribute.class("text-neutral-500")], [html.text(title)]),
-            fragment(
-              list.map(rows, fn(row) {
-                html.div([attribute.class("pl-2 text-[10px] leading-snug")], [
-                  html.text(row),
-                ])
-              }),
-            ),
-          ])
-        }),
-      ),
-    ],
-  )
+  html.div([attribute.class("flex flex-col gap-2 min-w-0 mt-2")], [
+    html.div([attribute.class("text-neutral-500")], [
+      html.text("projection input (this example)"),
+    ]),
+    fragment(
+      list.map(sections, fn(pair) {
+        let #(title, rows) = pair
+        html.div([attribute.class("flex flex-col gap-0.5")], [
+          html.div([attribute.class("text-neutral-500")], [html.text(title)]),
+          fragment(
+            list.map(rows, fn(row) {
+              html.div([attribute.class("pl-2 text-[10px] leading-snug")], [
+                html.text(row),
+              ])
+            }),
+          ),
+        ])
+      }),
+    ),
+  ])
 }
