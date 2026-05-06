@@ -8,89 +8,61 @@ import lustre/attribute
 import lustre/element.{type Element}
 import lustre/element/html
 import lustre/event
+import map_renderer/project.{cell_key}
 import map_renderer/types.{
-  type AttackCellInfo, type MapMessage, type ProjectedMap, FeatureClicked,
-  ProjectedMap,
+  type AttackCellInfo, type MapMessage, type ProjectedMap, AttackCellInfo,
+  FeatureClicked, ProjectedMap,
 }
 
 pub fn map_view(projected: ProjectedMap) -> Element(MapMessage) {
   let ProjectedMap(width: w, height: h, paint:, hits:, labels:, attacks:) =
     projected
-  let ws = int.to_string(w)
-  let hs = int.to_string(h)
   let grid_style =
-    "box-sizing:border-box;display:inline-grid;gap:1px;background-color:rgb(38 38 38);padding:1px;aspect-ratio:"
-    <> ws
-    <> "/"
-    <> hs
-    <> ";width:min(70vmax,calc(100vw - 1rem),calc((100vh - 1rem) * "
-    <> ws
-    <> " / "
-    <> hs
-    <> "));grid-template-columns:repeat("
-    <> ws
-    <> ",1fr);grid-template-rows:repeat("
-    <> hs
-    <> ",1fr)"
-  let placements =
-    list.filter_map(occupied_keys(paint, hits, labels, attacks), fn(k) {
-      case parse_cell_key(k) {
-        Error(_) -> Error(Nil)
-        Ok(#(x, y)) ->
-          case x >= 0 && x < w && y >= 0 && y < h {
-            False -> Error(Nil)
-            True -> Ok(#(k, x, y, dict.get(attacks, k)))
-          }
-      }
-    })
-  let sorted =
-    list.sort(placements, fn(a, b) {
-      let #(_, ax, ay, _) = a
-      let #(_, bx, by, _) = b
-      case int.compare(ay, by) {
-        order.Eq -> int.compare(ax, bx)
-        o -> o
-      }
-    })
-  let cells =
-    list.map(sorted, fn(quad) {
-      let #(k, x, y, atk_opt) = quad
-      cell_el(
-        x,
-        y,
-        atk_opt,
-        dict.get(paint, k),
-        dict.get(hits, k),
-        dict.get(labels, k),
-      )
-    })
-  html.div(
-    [
-      attribute.class("rounded-sm"),
-      attribute.attribute("style", grid_style),
-    ],
-    cells,
-  )
+    "border-radius:0.25rem;display:inline-grid;gap:1px;background-color:rgb(38 38 38);padding:1px;grid-template-columns: repeat("
+    <> int.to_string(w)
+    <> ", minmax(0.45rem, 0.9vmin)); grid-template-rows: repeat("
+    <> int.to_string(h)
+    <> ", minmax(0.45rem, 0.9vmin))"
+  let coords = occupied_coords(paint, hits, labels, attacks)
+  let children = list.map(coords, fn(pair) {
+    let #(x, y) = pair
+    let k = cell_key(x, y)
+    feature_cell(
+      x,
+      y,
+      dict.get(paint, k),
+      dict.get(hits, k),
+      dict.get(labels, k),
+      dict.get(attacks, k),
+    )
+  })
+  html.div([attribute.attribute("style", grid_style)], children)
 }
 
-fn occupied_keys(
+fn absorb_keys(into: dict.Dict(String, Nil), pairs: List(#(String, a))) -> dict.Dict(String, Nil) {
+  list.fold(pairs, into, fn(d, p) { dict.insert(d, p.0, Nil) })
+}
+
+fn occupied_coords(
   paint: dict.Dict(String, #(String, Float)),
   hits: dict.Dict(String, String),
   labels: dict.Dict(String, String),
   attacks: dict.Dict(String, AttackCellInfo),
-) -> List(String) {
-  let acc = dict.new()
-  let acc = dict.fold(paint, acc, fn(d, k, _) { dict.insert(d, k, Nil) })
-  let acc = dict.fold(hits, acc, fn(d, k, _) { dict.insert(d, k, Nil) })
-  let acc = dict.fold(labels, acc, fn(d, k, _) { dict.insert(d, k, Nil) })
-  let acc = dict.fold(attacks, acc, fn(d, k, _) { dict.insert(d, k, Nil) })
-  dict.keys(acc)
+) -> List(#(Int, Int)) {
+  let d = dict.new()
+  let d = absorb_keys(d, dict.to_list(paint))
+  let d = absorb_keys(d, dict.to_list(hits))
+  let d = absorb_keys(d, dict.to_list(labels))
+  let d = absorb_keys(d, dict.to_list(attacks))
+  dict.to_list(d)
+  |> list.filter_map(fn(pair) { parse_cell_key(pair.0) })
+  |> list.sort(coord_cmp)
 }
 
 fn parse_cell_key(k: String) -> Result(#(Int, Int), Nil) {
   case string.split(k, ",") {
-    [sx, sy] ->
-      case int.parse(sx), int.parse(sy) {
+    [xs, ys] ->
+      case int.parse(xs), int.parse(ys) {
         Ok(x), Ok(y) -> Ok(#(x, y))
         _, _ -> Error(Nil)
       }
@@ -98,115 +70,109 @@ fn parse_cell_key(k: String) -> Result(#(Int, Int), Nil) {
   }
 }
 
-fn grid_placement(x: Int, y: Int) -> List(#(String, String)) {
-  [
-    #("grid-column", int.to_string(x + 1)),
-    #("grid-row", int.to_string(y + 1)),
-  ]
+fn coord_cmp(a: #(Int, Int), b: #(Int, Int)) -> order.Order {
+  let #(ax, ay) = a
+  let #(bx, by) = b
+  case int.compare(ay, by) {
+    order.Eq -> int.compare(ax, bx)
+    o -> o
+  }
 }
 
-fn attack_delay_secs(info: AttackCellInfo) -> Float {
-  let span = int.max(info.path_len - 1, 1)
-  let dur = int.to_float(info.duration_ms)
-  float.negate(dur /. 1000.0 *. int.to_float(info.index) /. int.to_float(span))
+const cell_box: String =
+  "position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:1px"
+
+const label_overlay: String =
+  "pointer-events:none;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:0.55rem;font-weight:500;line-height:1;color:#0a0a0a"
+
+fn grid_place(x: Int, y: Int, inner: String) -> String {
+  "grid-column:"
+  <> int.to_string(x + 1)
+  <> ";grid-row:"
+  <> int.to_string(y + 1)
+  <> ";"
+  <> inner
 }
 
-fn attack_animation_name(info: AttackCellInfo) -> String {
-  "map_attack_march_" <> int.to_string(info.pulse_count)
+fn cell_style_bg(bg: String, opacity: Float) -> String {
+  cell_box
+  <> ";background-color:"
+  <> bg
+  <> ";opacity:"
+  <> float.to_string(opacity)
 }
 
-fn attack_overlay_el(info: AttackCellInfo) -> Element(MapMessage) {
-  html.div(
-    [
-      attribute.class(
-        "pointer-events-none absolute inset-0 z-[1] min-h-0 min-w-0 overflow-hidden rounded-[1px]",
-      ),
-      attribute.styles([
-        #("background-color", info.color),
-        #("--atk-base-op", float.to_string(info.base_opacity)),
-        #("opacity", float.to_string(info.base_opacity)),
-        #("animation-name", attack_animation_name(info)),
-        #("animation-duration", int.to_string(info.duration_ms) <> "ms"),
-        #("animation-timing-function", "linear"),
-        #("animation-iteration-count", "infinite"),
-        #("animation-delay", float.to_string(attack_delay_secs(info)) <> "s"),
-      ]),
-    ],
-    [],
-  )
+fn cell_style_plain(bg: String) -> String {
+  cell_box <> ";background-color:" <> bg
 }
 
-fn cell_el(
+fn cell_style_attack(bg: String, info: AttackCellInfo) -> String {
+  let AttackCellInfo(
+    color: _,
+    base_opacity:,
+    index: _,
+    path_len: _,
+    pulse_count:,
+    duration_ms:,
+  ) = info
+  let n = int.clamp(pulse_count, min: 1, max: 4)
+  cell_box
+  <> ";background-color:"
+  <> bg
+  <> ";--atk-base-op:"
+  <> float.to_string(base_opacity)
+  <> ";animation:map_attack_march_"
+  <> int.to_string(n)
+  <> " "
+  <> int.to_string(duration_ms)
+  <> "ms linear infinite"
+}
+
+fn painted_inner(
+  paint_opt: Result(#(String, Float), Nil),
+  attack_opt: Result(AttackCellInfo, Nil),
+) -> String {
+  case paint_opt, attack_opt {
+    Ok(#(c, _)), Ok(info) -> cell_style_attack(c, info)
+    Ok(#(c, op)), Error(_) -> cell_style_bg(c, op)
+    Error(_), Ok(info) -> cell_style_attack(info.color, info)
+    Error(_), Error(_) -> cell_style_plain("#171717")
+  }
+}
+
+fn feature_cell(
   x: Int,
   y: Int,
-  attack_opt: Result(AttackCellInfo, Nil),
   paint_opt: Result(#(String, Float), Nil),
   hit_opt: Result(String, Nil),
   label_opt: Result(String, Nil),
+  attack_opt: Result(AttackCellInfo, Nil),
 ) -> Element(MapMessage) {
-  let placement = grid_placement(x, y)
-  let labels = case label_opt {
+  let children = case label_opt {
     Ok(lbl) -> [
-      html.span(
-        [
-          attribute.class(
-            "pointer-events-none relative z-10 flex h-full items-center justify-center text-[0.55rem] font-medium leading-none text-neutral-950",
-          ),
-        ],
-        [html.text(lbl)],
-      ),
+      html.span([attribute.attribute("style", label_overlay)], [html.text(lbl)]),
     ]
     Error(_) -> []
   }
-  let #(wrap_cls, clickable, bg_styles) = case paint_opt, hit_opt {
-    Ok(#(c, op)), Ok(id) -> #(
-      "group relative isolate min-h-0 min-w-0 rounded-[1px]",
-      Ok(id),
-      [#("background-color", c), #("opacity", float.to_string(op))],
-    )
-    Ok(#(c, op)), Error(_) -> #(
-      "relative isolate min-h-0 min-w-0 rounded-[1px]",
-      Error(Nil),
-      [#("background-color", c), #("opacity", float.to_string(op))],
-    )
-    Error(_), Ok(id) -> #(
-      "group relative isolate min-h-0 min-w-0 rounded-[1px]",
-      Ok(id),
-      [#("background-color", "#171717"), #("opacity", "1")],
-    )
-    Error(_), Error(_) -> #(
-      "relative isolate min-h-0 min-w-0 rounded-[1px]",
-      Error(Nil),
-      [#("background-color", "#171717"), #("opacity", "1")],
-    )
-  }
-  let wrap_cls2 =
-    wrap_cls
-    <> case clickable {
-      Ok(_) -> " cursor-pointer hover:opacity-80"
-      Error(_) -> ""
-    }
-  let wrap_attrs_base = [
-    attribute.class(wrap_cls2),
-    attribute.styles(list.append(placement, [#("overflow", "hidden")])),
-  ]
-  let wrap_attrs = case clickable {
-    Ok(id) -> [event.on_click(FeatureClicked(id)), ..wrap_attrs_base]
-    Error(_) -> wrap_attrs_base
-  }
-  let underlay =
-    html.div(
-      [
-        attribute.class(
-          "pointer-events-none absolute inset-0 z-0 min-h-0 min-w-0 rounded-[1px]",
+  let attrs = case hit_opt {
+    Ok(id) -> [
+      attribute.class("hover:opacity-80"),
+      attribute.attribute(
+        "style",
+        grid_place(
+          x,
+          y,
+          painted_inner(paint_opt, attack_opt) <> ";cursor:pointer",
         ),
-        attribute.styles(bg_styles),
-      ],
-      [],
-    )
-  let pulse_stack = case attack_opt {
-    Ok(info) -> [underlay, attack_overlay_el(info)]
-    Error(_) -> [underlay]
+      ),
+      event.on_click(FeatureClicked(id)),
+    ]
+    Error(_) -> [
+      attribute.attribute(
+        "style",
+        grid_place(x, y, painted_inner(paint_opt, attack_opt)),
+      ),
+    ]
   }
-  html.div(wrap_attrs, list.flatten([pulse_stack, labels]))
+  html.div(attrs, children)
 }

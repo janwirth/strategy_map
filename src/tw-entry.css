@@ -5,10 +5,9 @@
 @source ".";
 @source "../dev";
 
-/* Attack vectors: dim track (--atk-base-op) with one or more bright pulses per cycle */
+/* Used by map_renderer attack rays (`animation: map_attack_march_*`). */
 @keyframes map_attack_march_1 {
-  0%,
-  100% {
+  0%, 100% {
     opacity: var(--atk-base-op, 0.45);
   }
   4% {
@@ -18,11 +17,8 @@
     opacity: var(--atk-base-op, 0.45);
   }
 }
-
 @keyframes map_attack_march_2 {
-  0%,
-  20%,
-  100% {
+  0%, 20%, 100% {
     opacity: var(--atk-base-op, 0.45);
   }
   24% {
@@ -41,11 +37,8 @@
     opacity: var(--atk-base-op, 0.45);
   }
 }
-
 @keyframes map_attack_march_3 {
-  0%,
-  12%,
-  100% {
+  0%, 12%, 100% {
     opacity: var(--atk-base-op, 0.45);
   }
   16% {
@@ -82,11 +75,8 @@
     opacity: var(--atk-base-op, 0.45);
   }
 }
-
 @keyframes map_attack_march_4 {
-  0%,
-  7%,
-  100% {
+  0%, 7%, 100% {
     opacity: var(--atk-base-op, 0.45);
   }
   10% {

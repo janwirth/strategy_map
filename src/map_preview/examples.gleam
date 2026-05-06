@@ -69,6 +69,19 @@ pub fn demo_player_color(index: Int) -> String {
   }
 }
 
+/// Aim ray for games: belongs in `Features.attack_lines` (marching `AttackPaint`).
+/// Do not put this geometry in `lines` or `guides`.
+pub fn aim_attack_mark(start: Cell, end: Cell, color: String) -> AttackLine {
+  AttackLine(
+    start:,
+    end:,
+    color:,
+    base_opacity: 0.5,
+    pulse_count: 2,
+    duration_ms: 1600,
+  )
+}
+
 /// Faint orthogonal cross through the map centre (`combo` baseline).
 pub fn subtle_map_cross(width: Int, height: Int) -> List(Line) {
   let w1 = int.max(0, width - 1)
