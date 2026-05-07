@@ -65,6 +65,7 @@ pub fn demo_player_color(index: Int) -> String {
     1 -> "#38bdf8"
     2 -> "#e879f9"
     3 -> "#a3e635"
+    4 -> "#fb7185"
     _ -> "#a3a3a3"
   }
 }

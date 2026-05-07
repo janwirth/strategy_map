@@ -15,14 +15,10 @@ import map_renderer/types.{
 }
 
 pub fn map_view(projected: ProjectedMap) -> Element(MapMessage) {
-  let ProjectedMap(width: w, height: h, paint:, hits:, labels:, attacks:) =
+  let ProjectedMap(width: _, height: _, paint:, hits:, labels:, attacks:) =
     projected
   let grid_style =
-    "border-radius:0.25rem;display:inline-grid;gap:1px;background-color:rgb(38 38 38);padding:1px;grid-template-columns: repeat("
-    <> int.to_string(w)
-    <> ", minmax(0.45rem, 0.9vmin)); grid-template-rows: repeat("
-    <> int.to_string(h)
-    <> ", minmax(0.45rem, 0.9vmin))"
+    "border-radius:0.25rem;display:grid;gap:1px;background-color:rgb(38 38 38);padding:1px;width:80vmin;height:80vmin;grid-template-columns:repeat(150, 1fr);grid-template-rows:repeat(150, 1fr)"
   let coords = occupied_coords(paint, hits, labels, attacks)
   let children = list.map(coords, fn(pair) {
     let #(x, y) = pair
@@ -110,12 +106,20 @@ fn cell_style_attack(bg: String, info: AttackCellInfo) -> String {
   let AttackCellInfo(
     color: _,
     base_opacity:,
-    index: _,
-    path_len: _,
+    index: i,
+    path_len: pl,
     pulse_count:,
     duration_ms:,
   ) = info
   let n = int.clamp(pulse_count, min: 1, max: 4)
+  let delay_ms =
+    case pl {
+      _ if pl <= 1 -> 0
+      _ -> {
+        let offset = i * duration_ms / pl
+        0 - offset
+      }
+    }
   cell_box
   <> ";background-color:"
   <> bg
@@ -126,6 +130,9 @@ fn cell_style_attack(bg: String, info: AttackCellInfo) -> String {
   <> " "
   <> int.to_string(duration_ms)
   <> "ms linear infinite"
+  <> ";animation-delay:"
+  <> int.to_string(delay_ms)
+  <> "ms"
 }
 
 fn painted_inner(
